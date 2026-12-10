@@ -7,3 +7,6 @@
 *.sqlite
 *.sqlite3
 .env
+
+*.db-shm
+*.db-wal

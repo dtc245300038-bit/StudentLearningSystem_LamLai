@@ -1,0 +1,30 @@
+
+syntax = "proto3";
+
+option csharp_namespace = "Shared.Contracts";
+
+package student;
+
+service StudentGrpc {
+    rpc GetAllStudents (EmptyRequest) returns (StudentListResponse);
+    rpc GetStudentById (StudentIdRequest) returns (StudentResponse);
+}
+
+message EmptyRequest {
+}
+
+message StudentIdRequest {
+    int32 id = 1;
+}
+
+message StudentResponse {
+    int32 id = 1;
+    string studentCode = 2;
+    string fullName = 3;
+    string email = 4;
+    string className = 5;
+}
+
+message StudentListResponse {
+    repeated StudentResponse students = 1;
+}

@@ -1,0 +1,30 @@
+
+syntax = "proto3";
+
+option csharp_namespace = "Shared.Contracts";
+
+package course;
+
+service CourseGrpc {
+    rpc GetAllCourses (EmptyCourseRequest) returns (CourseListResponse);
+    rpc GetCourseById (CourseIdRequest) returns (CourseResponse);
+}
+
+message EmptyCourseRequest {
+}
+
+message CourseIdRequest {
+    int32 id = 1;
+}
+
+message CourseResponse {
+    int32 id = 1;
+    string courseCode = 2;
+    string courseName = 3;
+    int32 credits = 4;
+    string semester = 5;
+}
+
+message CourseListResponse {
+    repeated CourseResponse courses = 1;
+}
