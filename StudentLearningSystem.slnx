@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="CourseService/CourseService.csproj" />
+  <Project Path="Learning.Data/Learning.Data.csproj" />
+  <Project Path="Learning.Worker/Learning.Worker.csproj" />
   <Project Path="LearningClient/LearningClient.csproj" />
   <Project Path="Shared.Contracts/Shared.Contracts.csproj" />
   <Project Path="StudentService/StudentService.csproj" />
