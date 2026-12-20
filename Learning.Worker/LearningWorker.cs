@@ -1,4 +1,5 @@
 ﻿
+using System.Text;
 using System.Text.Json;
 using Grpc.Net.Client;
 using Learning.Data;
@@ -33,6 +34,7 @@ public class LearningWorker : BackgroundService
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
+        // 1. Ket noi RabbitMQ
         var factory = new ConnectionFactory
         {
             HostName = _configuration["RabbitMQ:HostName"] ?? "localhost",
@@ -44,6 +46,10 @@ public class LearningWorker : BackgroundService
         var queueName =
             _configuration["RabbitMQ:QueueName"] ?? "learning.queue";
 
+        // Cau hinh Event Bus Bai 7
+        const string exchangeName = "learning.events";
+        const string routingKey = "learning.request.completed";
+
         await using var connection =
             await factory.CreateConnectionAsync(stoppingToken);
 
@@ -51,6 +57,16 @@ public class LearningWorker : BackgroundService
             await connection.CreateChannelAsync(
                 cancellationToken: stoppingToken);
 
+        // 2. Tao Topic Exchange cho Bai 7
+        await channel.ExchangeDeclareAsync(
+            exchange: exchangeName,
+            type: ExchangeType.Topic,
+            durable: true,
+            autoDelete: false,
+            arguments: null,
+            cancellationToken: stoppingToken);
+
+        // 3. Khai bao queue xu ly cong viec Bai 6
         await channel.QueueDeclareAsync(
             queue: queueName,
             durable: true,
@@ -87,7 +103,7 @@ public class LearningWorker : BackgroundService
                     "Dang xu ly yeu cau {RequestId}",
                     message.RequestId);
 
-                // 1. Lay thong tin sinh vien qua gRPC
+                // 4. Lay thong tin sinh vien qua gRPC
                 using var studentChannel =
                     GrpcChannel.ForAddress("http://localhost:5105");
 
@@ -105,7 +121,7 @@ public class LearningWorker : BackgroundService
                     throw new Exception("Khong tim thay sinh vien.");
                 }
 
-                // 2. Lay danh sach mon hoc qua gRPC
+                // 5. Lay danh sach mon hoc qua gRPC
                 using var courseChannel =
                     GrpcChannel.ForAddress("http://localhost:5106");
 
@@ -115,7 +131,7 @@ public class LearningWorker : BackgroundService
                 var courses = await courseClient.GetAllCoursesAsync(
                     new EmptyCourseRequest());
 
-                // 3. Tong hop du lieu hoc tap
+                // 6. Tong hop du lieu hoc tap
                 var result = new
                 {
                     StudentCode = student.StudentCode,
@@ -139,7 +155,7 @@ public class LearningWorker : BackgroundService
                         WriteIndented = true
                     });
 
-                // 4. Tao scope va cap nhat database
+                // 7. Cap nhat database
                 using var scope = _scopeFactory.CreateScope();
 
                 var db = scope.ServiceProvider
@@ -166,14 +182,56 @@ public class LearningWorker : BackgroundService
                     "Da hoan thanh yeu cau {RequestId}",
                     message.RequestId);
 
-                // 5. Xac nhan da xu ly message
+                // 8. Tao su kien LearningRequestCompletedEvent
+                var completedEvent = new LearningRequestCompletedEvent
+                {
+                    // Dung RequestId lam EventId de giu ID on dinh
+                    // neu message duoc gui lai va xu ly lai.
+                    EventId = message.RequestId,
+                    EventVersion = 1,
+                    RequestId = message.RequestId,
+                    StudentCode = message.StudentCode,
+                    Result = resultJson,
+                    OccurredAtUtc = DateTime.UtcNow
+                };
+
+                // 9. Chuyen Event thanh JSON
+                var eventJson =
+                    JsonSerializer.Serialize(completedEvent);
+
+                var eventBody =
+                    Encoding.UTF8.GetBytes(eventJson);
+
+                var properties = new BasicProperties
+                {
+                    ContentType = "application/json",
+                    DeliveryMode = DeliveryModes.Persistent
+                };
+
+                // 10. Phat su kien len Topic Exchange
+                await channel.BasicPublishAsync(
+                    exchange: exchangeName,
+                    routingKey: routingKey,
+                    mandatory: false,
+                    basicProperties: properties,
+                    body: eventBody,
+                    cancellationToken: stoppingToken);
+
+                _logger.LogInformation(
+                    "Da phat su kien {EventId} cho yeu cau {RequestId}",
+                    completedEvent.EventId,
+                    completedEvent.RequestId);
+
+                // 11. ACK sau khi xu ly va phat su kien thanh cong
                 await channel.BasicAckAsync(
                     eventArgs.DeliveryTag,
                     multiple: false);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Loi khi xu ly message.");
+                _logger.LogError(
+                    ex,
+                    "Loi khi xu ly message.");
 
                 // Cap nhat trang thai Failed neu xu ly that bai
                 if (message != null)
@@ -203,6 +261,7 @@ public class LearningWorker : BackgroundService
                     }
                 }
 
+                // NACK message neu xu ly that bai
                 await channel.BasicNackAsync(
                     eventArgs.DeliveryTag,
                     multiple: false,
@@ -210,6 +269,7 @@ public class LearningWorker : BackgroundService
             }
         };
 
+        // 12. Bat dau lang nghe queue
         await channel.BasicConsumeAsync(
             queue: queueName,
             autoAck: false,
@@ -220,6 +280,12 @@ public class LearningWorker : BackgroundService
             "Learning.Worker dang lang nghe queue: {QueueName}",
             queueName);
 
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+        _logger.LogInformation(
+            "Learning.Worker da ket noi Topic Exchange: {ExchangeName}",
+            exchangeName);
+
+        await Task.Delay(
+            Timeout.Infinite,
+            stoppingToken);
     }
 }
