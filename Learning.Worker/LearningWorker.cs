@@ -34,7 +34,10 @@ public class LearningWorker : BackgroundService
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
-        // 1. Ket noi RabbitMQ
+        // ==========================================
+        // 1. KET NOI RABBITMQ
+        // ==========================================
+
         var factory = new ConnectionFactory
         {
             HostName = _configuration["RabbitMQ:HostName"] ?? "localhost",
@@ -46,7 +49,6 @@ public class LearningWorker : BackgroundService
         var queueName =
             _configuration["RabbitMQ:QueueName"] ?? "learning.queue";
 
-        // Cau hinh Event Bus Bai 7
         const string exchangeName = "learning.events";
         const string routingKey = "learning.request.completed";
 
@@ -57,7 +59,10 @@ public class LearningWorker : BackgroundService
             await connection.CreateChannelAsync(
                 cancellationToken: stoppingToken);
 
-        // 2. Tao Topic Exchange cho Bai 7
+        // ==========================================
+        // 2. KHAI BAO TOPIC EXCHANGE
+        // ==========================================
+
         await channel.ExchangeDeclareAsync(
             exchange: exchangeName,
             type: ExchangeType.Topic,
@@ -66,7 +71,10 @@ public class LearningWorker : BackgroundService
             arguments: null,
             cancellationToken: stoppingToken);
 
-        // 3. Khai bao queue xu ly cong viec Bai 6
+        // ==========================================
+        // 3. KHAI BAO QUEUE
+        // ==========================================
+
         await channel.QueueDeclareAsync(
             queue: queueName,
             durable: true,
@@ -103,9 +111,16 @@ public class LearningWorker : BackgroundService
                     "Dang xu ly yeu cau {RequestId}",
                     message.RequestId);
 
-                // 4. Lay thong tin sinh vien qua gRPC
+                // ==========================================
+                // 4. KET NOI STUDENTSERVICE QUA GRPC
+                // ==========================================
+
+                var studentGrpcUrl =
+                    _configuration["Services:StudentGrpcUrl"]
+                    ?? "http://localhost:5105";
+
                 using var studentChannel =
-                    GrpcChannel.ForAddress("http://localhost:5105");
+                    GrpcChannel.ForAddress(studentGrpcUrl);
 
                 var studentClient =
                     new StudentGrpc.StudentGrpcClient(studentChannel);
@@ -121,9 +136,16 @@ public class LearningWorker : BackgroundService
                     throw new Exception("Khong tim thay sinh vien.");
                 }
 
-                // 5. Lay danh sach mon hoc qua gRPC
+                // ==========================================
+                // 5. KET NOI COURSESERVICE QUA GRPC
+                // ==========================================
+
+                var courseGrpcUrl =
+                    _configuration["Services:CourseGrpcUrl"]
+                    ?? "http://localhost:5106";
+
                 using var courseChannel =
-                    GrpcChannel.ForAddress("http://localhost:5106");
+                    GrpcChannel.ForAddress(courseGrpcUrl);
 
                 var courseClient =
                     new CourseGrpc.CourseGrpcClient(courseChannel);
@@ -131,7 +153,10 @@ public class LearningWorker : BackgroundService
                 var courses = await courseClient.GetAllCoursesAsync(
                     new EmptyCourseRequest());
 
-                // 6. Tong hop du lieu hoc tap
+                // ==========================================
+                // 6. TONG HOP DU LIEU HOC TAP
+                // ==========================================
+
                 var result = new
                 {
                     StudentCode = student.StudentCode,
@@ -155,7 +180,10 @@ public class LearningWorker : BackgroundService
                         WriteIndented = true
                     });
 
-                // 7. Cap nhat database
+                // ==========================================
+                // 7. CAP NHAT DATABASE
+                // ==========================================
+
                 using var scope = _scopeFactory.CreateScope();
 
                 var db = scope.ServiceProvider
@@ -182,11 +210,12 @@ public class LearningWorker : BackgroundService
                     "Da hoan thanh yeu cau {RequestId}",
                     message.RequestId);
 
-                // 8. Tao su kien LearningRequestCompletedEvent
+                // ==========================================
+                // 8. TAO EVENT BAI 7
+                // ==========================================
+
                 var completedEvent = new LearningRequestCompletedEvent
                 {
-                    // Dung RequestId lam EventId de giu ID on dinh
-                    // neu message duoc gui lai va xu ly lai.
                     EventId = message.RequestId,
                     EventVersion = 1,
                     RequestId = message.RequestId,
@@ -195,7 +224,10 @@ public class LearningWorker : BackgroundService
                     OccurredAtUtc = DateTime.UtcNow
                 };
 
-                // 9. Chuyen Event thanh JSON
+                // ==========================================
+                // 9. CHUYEN EVENT THANH JSON
+                // ==========================================
+
                 var eventJson =
                     JsonSerializer.Serialize(completedEvent);
 
@@ -208,7 +240,10 @@ public class LearningWorker : BackgroundService
                     DeliveryMode = DeliveryModes.Persistent
                 };
 
-                // 10. Phat su kien len Topic Exchange
+                // ==========================================
+                // 10. PHAT SU KIEN
+                // ==========================================
+
                 await channel.BasicPublishAsync(
                     exchange: exchangeName,
                     routingKey: routingKey,
@@ -222,7 +257,10 @@ public class LearningWorker : BackgroundService
                     completedEvent.EventId,
                     completedEvent.RequestId);
 
-                // 11. ACK sau khi xu ly va phat su kien thanh cong
+                // ==========================================
+                // 11. ACK MESSAGE
+                // ==========================================
+
                 await channel.BasicAckAsync(
                     eventArgs.DeliveryTag,
                     multiple: false);
@@ -233,7 +271,6 @@ public class LearningWorker : BackgroundService
                     ex,
                     "Loi khi xu ly message.");
 
-                // Cap nhat trang thai Failed neu xu ly that bai
                 if (message != null)
                 {
                     try
@@ -261,7 +298,6 @@ public class LearningWorker : BackgroundService
                     }
                 }
 
-                // NACK message neu xu ly that bai
                 await channel.BasicNackAsync(
                     eventArgs.DeliveryTag,
                     multiple: false,
@@ -269,7 +305,10 @@ public class LearningWorker : BackgroundService
             }
         };
 
-        // 12. Bat dau lang nghe queue
+        // ==========================================
+        // 12. BAT DAU LANG NGHE QUEUE
+        // ==========================================
+
         await channel.BasicConsumeAsync(
             queue: queueName,
             autoAck: false,

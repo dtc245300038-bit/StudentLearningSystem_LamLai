@@ -1,0 +1,58 @@
+
+services:
+  studentservice:
+    build:
+      context: .
+      dockerfile: StudentService/Dockerfile
+    container_name: studentservice
+    restart: unless-stopped
+    ports:
+      - "5103:5103"
+      - "5105:5105"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__StudentDbPath: /app/data/students.db
+      Database__LearningDbPath: /app/data/learning.db
+      RabbitMQ__HostName: host.docker.internal
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: admin
+      RabbitMQ__Password: "HocTap2026@123"
+      RabbitMQ__QueueName: learning.queue
+    volumes:
+      - ./StudentService:/app/data
+
+  courseservice:
+    build:
+      context: .
+      dockerfile: CourseService/Dockerfile
+    container_name: courseservice
+    restart: unless-stopped
+    ports:
+      - "5104:5104"
+      - "5106:5106"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__CourseDbPath: /app/data/courses.db
+    volumes:
+      - ./CourseService:/app/data
+
+  learningworker:
+    build:
+      context: .
+      dockerfile: Learning.Worker/Dockerfile
+    container_name: learningworker
+    restart: unless-stopped
+    environment:
+      Database__LearningDbPath: /app/data/learning.db
+      RabbitMQ__HostName: host.docker.internal
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: admin
+      RabbitMQ__Password: "HocTap2026@123"
+      RabbitMQ__QueueName: learning.queue
+      Services__StudentGrpcUrl: http://studentservice:5105
+      Services__CourseGrpcUrl: http://courseservice:5106
+    volumes:
+      - ./StudentService:/app/data
+    depends_on:
+      - studentservice
+      - courseservice

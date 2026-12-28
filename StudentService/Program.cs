@@ -17,13 +17,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options =>
 {
     // REST API, SignalR va GraphQL - HTTP/1
-    options.ListenLocalhost(5103, listenOptions =>
+    options.ListenAnyIP(5103, listenOptions =>
     {
         listenOptions.Protocols = HttpProtocols.Http1;
     });
 
     // gRPC - HTTP/2
-    options.ListenLocalhost(5105, listenOptions =>
+    options.ListenAnyIP(5105, listenOptions =>
     {
         listenOptions.Protocols = HttpProtocols.Http2;
     });
@@ -33,56 +33,44 @@ builder.WebHost.ConfigureKestrel(options =>
 // 2. DANG KY CAC DICH VU
 // ==========================================
 
-// REST API
 builder.Services.AddControllers();
 
-// SignalR
 builder.Services.AddSignalR();
 
-// RabbitMQ Event Subscriber
 builder.Services.AddHostedService<LearningEventSubscriber>();
 
-// GraphQL
 builder.Services
     .AddGraphQLServer()
     .AddQueryType<Query>();
 
-// gRPC
 builder.Services.AddGrpc();
 
-// Student Database
+// ==========================================
+// 3. CAU HINH DATABASE
+// ==========================================
+
+string studentDbPath = builder.Configuration["Database:StudentDbPath"]
+    ?? "students.db";
+
+string learningDbPath = builder.Configuration["Database:LearningDbPath"]
+    ?? "learning.db";
+
 builder.Services.AddDbContext<StudentDbContext>(options =>
-    options.UseSqlite("Data Source=students.db"));
-
-// Learning Request Database
-// Learning Request Database
-// Learning Request Database
-string learningDbPath = System.IO.Path.Combine(
-    System.IO.Directory.GetCurrentDirectory(),
-    "learning.db"
-);
-
-builder.Services.AddDbContext<LearningDbContext>(options =>
-{
-    options.UseSqlite("Data Source=" + learningDbPath);
-});
-builder.Services.AddDbContext<LearningDbContext>(options =>
-    options.UseSqlite($"Data Source={learningDbPath}"));
+    options.UseSqlite($"Data Source={studentDbPath}"));
 
 builder.Services.AddDbContext<LearningDbContext>(options =>
     options.UseSqlite($"Data Source={learningDbPath}"));
 
 // ==========================================
-// 3. BUILD APPLICATION
+// 4. BUILD APPLICATION
 // ==========================================
 
 var app = builder.Build();
 
 // ==========================================
-// 4. KHOI TAO DATABASE
+// 5. KHOI TAO DATABASE
 // ==========================================
 
-// Khoi tao Student Database
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider
@@ -91,7 +79,6 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
 }
 
-// Khoi tao Learning Database
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider
@@ -101,26 +88,21 @@ using (var scope = app.Services.CreateScope())
 }
 
 // ==========================================
-// 5. KHAI BAO CAC ENDPOINT
+// 6. KHAI BAO CAC ENDPOINT
 // ==========================================
 
-// REST API
 app.MapControllers();
 
-// SignalR Hub
 app.MapHub<NotificationHub>("/notificationHub");
 
-// GraphQL
 app.MapGraphQL("/graphql");
 
-// gRPC
 app.MapGrpcService<StudentGrpcService>();
 
-// Trang kiem tra StudentService
 app.MapGet("/", () => "Student Service is running.");
 
 // ==========================================
-// 6. CHAY UNG DUNG
+// 7. CHAY UNG DUNG
 // ==========================================
 
 app.Run();
