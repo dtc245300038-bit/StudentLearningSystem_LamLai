@@ -1,7 +1,8 @@
 
 # HỆ THỐNG TRA CỨU DỮ LIỆU HỌC TẬP
 ## Student Learning System
-
+Họ và tên: LÊ THỊ HIỀN
+Mã Sinh Viên: DTC245300038
 ## 1. Giới thiệu dự án
 
 Student Learning System là hệ thống tra cứu dữ liệu học tập được xây dựng bằng ASP.NET Core và .NET 11.
